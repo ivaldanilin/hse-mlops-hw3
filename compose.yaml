@@ -1,0 +1,62 @@
+name: mlops-hw3
+
+x-app: &app
+  build: .
+  image: nimbusdesk-hw3:local
+  env_file: .env
+  environment:
+    PGHOST: postgres
+    PGDATABASE: nimbusdesk
+    PGUSER: nimbusdesk
+    PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    PGCONNECT_TIMEOUT: "5"
+    DOMAIN_URL: http://domain:8081
+    OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+  volumes:
+    - models:/models
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.2-pg17-trixie
+    environment:
+      POSTGRES_DB: nimbusdesk
+      POSTGRES_USER: nimbusdesk
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./app/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U nimbusdesk -d nimbusdesk]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  domain:
+    <<: *app
+    command: uvicorn app.domain:app --host 0.0.0.0 --port 8081
+  api:
+    <<: *app
+    ports:
+      - 127.0.0.1:${APP_PORT:-8083}:8080
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8080/health', timeout=10)"]
+      interval: 10s
+      timeout: 12s
+      retries: 60
+      start_period: 30s
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    user: 0:0
+    command: [--config, /etc/jaeger/config.yaml]
+    ports:
+      - 127.0.0.1:${TRACE_PORT:-16686}:16686
+    volumes:
+      - ./config/jaeger.yaml:/etc/jaeger/config.yaml:ro
+      - traces:/data
+
+volumes:
+  postgres:
+  models:
+  traces:
