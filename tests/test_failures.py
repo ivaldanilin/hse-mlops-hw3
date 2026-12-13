@@ -105,3 +105,45 @@ async def test_vector_failure_is_not_a_successful_answer(client, users, scripted
     assert events[-1]["state"] == "error"
     assert not any("text" in event for event in events)
     assert events[-1]["metrics"]["ttft_seconds"] is None
+
+
+async def test_status_planner_requires_account_and_reuses_it(client, users, monkeypatch):
+    class Model:
+        def __init__(self, config, recorder):
+            self.step = 0
+
+        async def plan(self, messages, tools):
+            names = {tool["function"]["name"] for tool in tools}
+            if self.step == 0:
+                assert "get_account" in names and "get_service_status" not in names
+                name, args = "get_account", {}
+            elif self.step == 1:
+                assert "get_account" not in names and "get_service_status" in names
+                account = json.loads(messages[-1]["content"])
+                name, args = "get_service_status", {"service_id": "auth", "region": account["region"]}
+            else:
+                return {"tool_calls": []}
+            self.step += 1
+            return {"content": None, "tool_calls": [{"id": str(self.step), "type": "function",
+                    "function": {"name": name, "arguments": json.dumps(args)}}]}
+
+        async def stream(self, messages):
+            yield "Статус проверен для региона организации."
+
+    monkeypatch.setattr(agent, "LLM", Model)
+    _, events, _ = await send(client, users["boris"], "Работает ли вход?")
+    assert events[-1]["state"] == "completed"
+    row = await db.one("SELECT events FROM app.requests WHERE id=%s", (events[0]["request_id"],))
+    calls = [event for event in row["events"] if event["name"] == "tool.result"]
+    assert [event["tool"] for event in calls] == ["get_account", "get_service_status"]
+    assert calls[1]["args"]["region"] == calls[0]["result"]["region"] == "us"
+
+
+async def test_status_prerequisite_cannot_be_bypassed(client, users, scripted_model):
+    lookup = ("get_service_status", {"service_id": "auth", "region": "us"})
+    scripted_model[:] = [lookup, ("get_account", {}), lookup]
+    _, events, _ = await send(client, users["boris"])
+    assert events[-1]["state"] == "completed"
+    row = await db.one("SELECT events FROM app.requests WHERE id=%s", (events[0]["request_id"],))
+    assert any(e["name"] == "tool.invalid" and e["tool"] == "get_service_status" for e in row["events"])
+    assert [e["tool"] for e in row["events"] if e["name"] == "tool.result"] == ["get_account", "get_service_status"]

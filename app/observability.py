@@ -2,6 +2,7 @@ import json
 import os
 import time
 from contextlib import contextmanager
+from copy import deepcopy
 
 from opentelemetry import trace
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
@@ -26,7 +27,7 @@ class Recorder:
                         "retries": 0, "ttft_seconds": None, "limit": None, "usage_complete": True}
 
     def event(self, name, **data):
-        event = {"name": name, "elapsed_seconds": time.perf_counter() - self.started, **data}
+        event = {"name": name, "elapsed_seconds": time.perf_counter() - self.started, **deepcopy(data)}
         self.events.append(event)
         trace.get_current_span().add_event(name, {"data": json.dumps(data, ensure_ascii=False, default=str)})
 

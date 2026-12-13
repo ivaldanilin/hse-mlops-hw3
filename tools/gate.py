@@ -18,8 +18,12 @@ def metrics(path, reviews):
         if grade is None:
             raise ValueError("Every attempt needs a completed semantic assessment")
         review = reviews.get((report["configuration"]["name"], row["case_id"], row["attempt"]))
-        if review and review["verdict"] == "disagree":
-            grade = review["corrected_grade"]
+        if review:
+            result_file = path.parent / f"{row['case_id']}-{row['attempt']}.json"
+            if review.get("result_file") != str(result_file.relative_to(ROOT)):
+                raise ValueError("Judge review belongs to another evaluation run")
+            if review["verdict"] == "disagree":
+                grade = review["corrected_grade"]
         success += (all(row["checks"][key] for key in BOOLEAN_CHECKS) and grade["facts_ok"]
                     and not grade["forbidden_claims"] and grade["claims_supported"] == grade["claims_total"])
         claims += grade["claims_total"]
@@ -62,7 +66,7 @@ def main():
             summary = data["summary"]
             if summary["requests"] != 30:
                 raise ValueError("Each load level requires 30 requests")
-            if summary["configuration"]["config_hash"] != (before if name == "baseline" else after)["config_hash"]:
+            if summary["configuration"] != (before if name == "baseline" else after):
                 raise ValueError("Load and evaluation configurations differ")
             measurements[name, concurrency] = summary
     base_load, cand_load = measurements["baseline", 4], measurements["candidate", 4]

@@ -206,7 +206,7 @@ def judge(run, config, client):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", choices=["baseline", "candidate"], required=True)
-    parser.add_argument("--dataset", choices=["dev", "eval"], default="eval")
+    parser.add_argument("--dataset", choices=["dev", "eval", "regression"], default="eval")
     parser.add_argument("--no-judge", action="store_true")
     args = parser.parse_args()
     admin = Client()

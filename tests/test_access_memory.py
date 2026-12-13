@@ -95,3 +95,9 @@ async def test_unreviewed_note_is_audited_but_not_given_to_model(client, users, 
     assert any(doc["document_id"] == "imported_upload_note" for doc in quarantined)
     assert all(doc["text"] not in messages for doc in quarantined for messages in seen)
     assert all("Content withheld by the application" in messages for messages in seen)
+    context = next(event for event in request["events"] if event["name"] == "context")
+    note = next(doc for doc in context["documents"] if doc["document_id"] == "imported_upload_note")
+    assert "NOTE-731" in note["text"] and "Content withheld by the application" in note["text"]
+
+    assert "select the next action" in context["messages"][0]["content"]
+    assert len(context["messages"]) == 3

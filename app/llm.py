@@ -88,9 +88,16 @@ class LLM:
         messages = [dict(messages[0], content=messages[0]["content"] +
                     "\nReturn JSON with tool and arguments. Use tool=finish only when all required actions are done. "
                     "Available tools: " + json.dumps(tools, ensure_ascii=False))] + messages[1:]
-        schema = {"type": "object", "properties": {
-            "tool": {"type": "string", "enum": [tool["function"]["name"] for tool in tools] + ["finish"]},
-            "arguments": {"type": "object"}}, "required": ["tool", "arguments"], "additionalProperties": False}
+        definitions, choices = {}, []
+        functions = [tool["function"] for tool in tools] + [{"name": "finish", "parameters": {
+            "type": "object", "properties": {}, "additionalProperties": False}}]
+        for function in functions:
+            parameters = dict(function["parameters"])
+            definitions.update(parameters.pop("$defs", {}))
+            choices.append({"type": "object", "properties": {
+                "tool": {"type": "string", "enum": [function["name"]]}, "arguments": parameters},
+                "required": ["tool", "arguments"], "additionalProperties": False})
+        schema = {"type": "object", "anyOf": choices, "$defs": definitions}
         body = self.payload(messages, cfg["planner_tokens"])
         body["response_format"] = {"type": "json_schema", "json_schema": {"name": "action", "strict": True, "schema": schema}}
         async with httpx.AsyncClient(timeout=cfg["call_timeout_seconds"]) as client:
@@ -141,7 +148,7 @@ class LLM:
                 start, first_text = time.perf_counter(), None
                 with rec.span("llm.answer", model=cfg["model"], messages=messages, input_token_estimate=count,
                               max_tokens=cfg["answer_tokens"], attempt=attempt,
-                              temperature=cfg["temperature"], seed=cfg["seed"], prompt_version=cfg["prompt"]):
+                              temperature=cfg["temperature"], seed=cfg["seed"], prompt_version=cfg["answer_prompt"]):
                     accounted = False
                     try:
                         async with client.stream("POST", self.base_url + "/chat/completions", headers=self.headers, json=body) as response:
