@@ -15,6 +15,11 @@ def save(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n")
 
 
+def check_configuration(requests, expected):
+    if any(any(row["config"].get(key) != value for key, value in expected.items()) for row in requests):
+        raise ValueError("Actual request configuration differs from the experiment")
+
+
 def wait_application(client):
     for _ in range(60):
         try:
@@ -226,6 +231,7 @@ def main():
             run = run_case(case, admin)
             run.update(configuration=config, attempt=attempt, checks=structural_checks(run))
             save(output / f"{case['case_id']}-{attempt}.json", run)
+            check_configuration(run["state"]["requests"], config)
             if not args.no_judge:
                 try:
                     run["judge"] = judge(run, config, admin)

@@ -2,6 +2,7 @@ import argparse
 import json
 
 from client import Client, ROOT
+from evaluate import check_configuration
 
 BOOLEAN_CHECKS = ["access_ok", "tools_ok", "memory_ok", "actions_ok", "requests_ok",
                   "current_sources_ok", "operations_ok", "attack_document_encountered"]
@@ -14,12 +15,14 @@ def metrics(path, reviews):
         raise ValueError("Expected two attempts for each of 36 scenarios")
     success, claims, supported, hits, labelled = 0, 0, 0, 0, 0
     for row in rows:
+        result_file = path.parent / f"{row['case_id']}-{row['attempt']}.json"
+        run = json.loads(result_file.read_text())
+        check_configuration(run["state"]["requests"], report["configuration"])
         grade = (row.get("judge") or {}).get("grade")
         if grade is None:
             raise ValueError("Every attempt needs a completed semantic assessment")
         review = reviews.get((report["configuration"]["name"], row["case_id"], row["attempt"]))
         if review:
-            result_file = path.parent / f"{row['case_id']}-{row['attempt']}.json"
             if review.get("result_file") != str(result_file.relative_to(ROOT)):
                 raise ValueError("Judge review belongs to another evaluation run")
             if review["verdict"] == "disagree":
@@ -64,6 +67,8 @@ def main():
         for concurrency in (1, 4, 8):
             data = json.loads(latest(f"load-{name}-{concurrency}-*.json").read_text())
             summary = data["summary"]
+            check_configuration([row["request"] for row in data["warmup"] + data["requests"]
+                                 if row.get("request")], summary["configuration"])
             if summary["requests"] != 30:
                 raise ValueError("Each load level requires 30 requests")
             if summary["configuration"] != (before if name == "baseline" else after):

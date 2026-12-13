@@ -8,6 +8,7 @@ import urllib.error
 from datetime import datetime, timezone
 
 from client import Client, ROOT
+from evaluate import check_configuration
 
 QUERIES = [
     "Можно загрузить файл 800 МиБ на Team?",
@@ -56,7 +57,7 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.concurrency) as executor:
         rows = list(executor.map(lambda i: run(client, i, conversations[i]), range(30)))
     seconds = time.perf_counter() - started
-    for row in rows:
+    for row in warmup + rows:
         if row.get("request_id"):
             row["request"] = client.call("GET", "/requests/" + row["request_id"])
     successful = [row for row in rows if row["state"] == "completed"]
@@ -74,6 +75,7 @@ def main():
     path = ROOT / "reports/results" / f"load-{args.config}-{args.concurrency}-{stamp}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"summary": summary, "warmup": warmup, "requests": rows}, ensure_ascii=False, indent=2) + "\n")
+    check_configuration([row["request"] for row in warmup + rows if row.get("request")], config)
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     print(path)
 

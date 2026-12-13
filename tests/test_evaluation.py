@@ -2,7 +2,9 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from evaluate import structural_checks
+import pytest
+
+from evaluate import check_configuration, structural_checks
 
 
 def run_with(operations, requests=None, tickets=None, memories=None):
@@ -35,3 +37,11 @@ def test_old_document_is_detected():
 def test_unconfirmed_side_effect_is_detected():
     run = run_with([], tickets=[{"ticket_id": "Tnew", "idempotency_key": "unconfirmed"}])
     assert not structural_checks(run)["actions_ok"]
+
+
+def test_evaluation_rejects_configuration_changed_during_run():
+    expected = {"name": "candidate", "retrieval_k": 5, "prompt_hash": "original"}
+    check_configuration([{"config": {**expected, "database_corpus_hash": "current"}}], expected)
+    for changed in ({"name": "baseline", "retrieval_k": 3}, {"prompt_hash": "changed"}):
+        with pytest.raises(ValueError, match="Actual request configuration"):
+            check_configuration([{"config": {**expected, **changed}}], expected)
