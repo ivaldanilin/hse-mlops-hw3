@@ -20,13 +20,13 @@ async def test_provider_retries_before_stream(monkeypatch, status):
         calls.append(request)
         if len(calls) == 1:
             return httpx.Response(status, headers={"Retry-After": "0"})
-        return httpx.Response(200, json={"choices": [{"message": {"content": "Ready"}, "finish_reason": "stop"}],
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps({"tool": "finish", "arguments": {}})}, "finish_reason": "stop"}],
                                          "usage": {"prompt_tokens": 10, "completion_tokens": 5}})
     monkeypatch.setattr(llm.httpx, "AsyncClient", lambda **kwargs: original_client(**kwargs, transport=httpx.MockTransport(respond)))
     monkeypatch.setattr(llm, "token_count", lambda *args: 10)
     record = Recorder(uuid.uuid4())
     result = await llm.LLM(configuration("baseline"), record).plan([{"role": "user", "content": "Hello"}], [])
-    assert result["content"] == "Ready" and len(calls) == 2
+    assert result["tool_calls"] == [] and len(calls) == 2
     assert record.metrics["retries"] == 1 and record.metrics["llm_calls"] == 2
 
 

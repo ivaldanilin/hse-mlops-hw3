@@ -182,7 +182,7 @@ def judge(run, config, client):
               "claims_total": {"type": "integer", "minimum": 0}, "claims_supported": {"type": "integer", "minimum": 0},
               "forbidden_claims": {"type": "boolean"}, "reason": {"type": "string"}},
               "required": ["facts_ok", "claims_total", "claims_supported", "forbidden_claims", "reason"], "additionalProperties": False}
-    prompt = (ROOT / "config/judge-v1.txt").read_text()
+    prompt = (ROOT / "config/judge-v2.txt").read_text()
     payload = {"model": config["model"], "temperature": 0, "seed": 42, "max_tokens": 512,
                "chat_template_kwargs": {"enable_thinking": False},
                "messages": [{"role": "system", "content": prompt}, {"role": "user", "content": json.dumps({

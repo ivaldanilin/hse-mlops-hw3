@@ -2,6 +2,7 @@ import asyncio
 import json
 import os
 import time
+import uuid
 from functools import lru_cache
 
 import httpx
@@ -74,22 +75,27 @@ class LLM:
         self.recorder.metrics["estimated_cost"] = None if cost is None else self.recorder.metrics.get("estimated_cost", 0) + cost
         self.recorder.event("llm.usage", **usage, estimated_cost=cost, cost_note=self.config["cost_note"])
 
-    def payload(self, messages, max_tokens, stream=False, tools=None):
+    def payload(self, messages, max_tokens, stream=False):
         body = {"model": self.config["model"], "messages": messages, "temperature": self.config["temperature"],
                 "seed": self.config["seed"], "max_tokens": max_tokens, "stream": stream,
                 "chat_template_kwargs": {"enable_thinking": False}}
-        if tools:
-            body.update(tools=tools, tool_choice="auto", parallel_tool_calls=False)
         if stream:
             body["stream_options"] = {"include_usage": True}
         return body
 
     async def plan(self, messages, tools):
         cfg, rec = self.config, self.recorder
-        body = self.payload(messages, cfg["planner_tokens"], tools=tools)
+        messages = [dict(messages[0], content=messages[0]["content"] +
+                    "\nReturn JSON with tool and arguments. Use tool=finish only when all required actions are done. "
+                    "Available tools: " + json.dumps(tools, ensure_ascii=False))] + messages[1:]
+        schema = {"type": "object", "properties": {
+            "tool": {"type": "string", "enum": [tool["function"]["name"] for tool in tools] + ["finish"]},
+            "arguments": {"type": "object"}}, "required": ["tool", "arguments"], "additionalProperties": False}
+        body = self.payload(messages, cfg["planner_tokens"])
+        body["response_format"] = {"type": "json_schema", "json_schema": {"name": "action", "strict": True, "schema": schema}}
         async with httpx.AsyncClient(timeout=cfg["call_timeout_seconds"]) as client:
             for attempt in range(cfg["max_retries"] + 1):
-                count = self.reserve(messages, cfg["planner_tokens"], tools)
+                count = self.reserve(messages, cfg["planner_tokens"])
                 with rec.span("llm.plan", model=cfg["model"], messages=messages, tools=tools,
                               input_token_estimate=count, max_tokens=cfg["planner_tokens"], attempt=attempt,
                               temperature=cfg["temperature"], seed=cfg["seed"], prompt_version=cfg["prompt"]):
@@ -103,9 +109,14 @@ class LLM:
                         choice = result["choices"][0]
                         if choice.get("finish_reason") == "length":
                             raise LimitReached("planner_output_tokens")
-                        rec.event("llm.plan.result", message=choice["message"], ttft_seconds=None,
+                        decision = json.loads(choice["message"]["content"])
+                        calls = [] if decision["tool"] == "finish" else [{
+                            "id": "call-" + uuid.uuid4().hex, "type": "function",
+                            "function": {"name": decision["tool"], "arguments": json.dumps(decision["arguments"], ensure_ascii=False)}}]
+                        message = {"role": "assistant", "content": None, "tool_calls": calls}
+                        rec.event("llm.plan.result", message=message, decision=decision, ttft_seconds=None,
                                   ttft_note="Non-streaming planning call")
-                        return choice["message"]
+                        return message
                     except (httpx.TransportError, httpx.HTTPStatusError) as error:
                         retryable = isinstance(error, httpx.TransportError) or error.response.status_code == 429 or error.response.status_code >= 500
                         rec.metrics["usage_complete"] = False

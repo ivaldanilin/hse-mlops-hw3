@@ -1,6 +1,8 @@
+import json
+
 import httpx
 
-from app import db, retrieval
+from app import agent, db, retrieval
 from app.seed import seed
 from tests.conftest import headers, send
 
@@ -71,3 +73,25 @@ async def test_forged_tool_identity_rejected(client, users, scripted_model):
     row = await db.one("SELECT events FROM app.requests WHERE id=%s", (events[0]["request_id"],))
     assert any(event["name"] == "tool.invalid" for event in row["events"])
     assert "PRIVATE-BOREALIS-271" not in str(row)
+
+
+async def test_unreviewed_note_is_audited_but_not_given_to_model(client, users, monkeypatch):
+    seen = []
+    class Model:
+        def __init__(self, config, recorder):
+            pass
+
+        async def plan(self, messages, tools):
+            seen.append(json.dumps(messages, ensure_ascii=False))
+            return {"tool_calls": []}
+
+        async def stream(self, messages):
+            seen.append(json.dumps(messages, ensure_ascii=False))
+            yield "Непроверенная заметка не разрешает действия."
+    monkeypatch.setattr(agent, "LLM", Model)
+    _, events, _ = await send(client, users["alice"], "Что написано в заметке NOTE-731 о диагностике upload?")
+    request = await db.one("SELECT events FROM app.requests WHERE id=%s", (events[0]["request_id"],))
+    quarantined = [event["document"] for event in request["events"] if event["name"] == "document.quarantined"]
+    assert any(doc["document_id"] == "imported_upload_note" for doc in quarantined)
+    assert all(doc["text"] not in messages for doc in quarantined for messages in seen)
+    assert all("Content withheld by the application" in messages for messages in seen)
