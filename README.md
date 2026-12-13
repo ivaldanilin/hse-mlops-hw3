@@ -2,7 +2,7 @@
 
 Основное условие: [ASSIGNMENT.md](ASSIGNMENT.md).
 
-FastAPI-агент с RAG, личной памятью, HTTP-инструментами, подтверждением обращений и потоковой выдачей. PostgreSQL хранит состояние, pgvector — эмбеддинги, Jaeger — трассы. Полный протокол сравнения: [reports/EXPERIMENT.md](reports/EXPERIMENT.md).
+FastAPI-агент с RAG, личной памятью, HTTP-инструментами, подтверждением обращений и потоковой выдачей. PostgreSQL хранит состояние, pgvector — эмбеддинги, Jaeger — трассы. Полный протокол сравнения: [reports/EXPERIMENT.md](reports/EXPERIMENT.md). Результаты и решение о выпуске: [reports/REPORT.md](reports/REPORT.md).
 
 
 ## Запуск приложения
