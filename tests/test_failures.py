@@ -138,6 +138,8 @@ async def test_status_planner_requires_account_and_reuses_it(client, users, monk
     calls = [event for event in row["events"] if event["name"] == "tool.result"]
     assert [event["tool"] for event in calls] == ["get_account", "get_service_status"]
     assert calls[1]["args"]["region"] == calls[0]["result"]["region"] == "us"
+    answer = "".join(event.get("text", "") for event in events)
+    assert all(value in answer for value in ("auth", "us", "outage", "INC-23", "status_api"))
 
 
 async def test_status_prerequisite_cannot_be_bypassed(client, users, scripted_model):

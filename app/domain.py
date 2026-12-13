@@ -23,7 +23,8 @@ async def account(user: Identity = Depends(authenticate)):
         raise HTTPException(503, "Injected temporary service failure")
     row = await db.one("SELECT data FROM domain.accounts WHERE namespace=%s AND tenant_id=%s",
                        (user.namespace, user.tenant_id))
-    return row["data"]
+    data = row["data"]
+    return {**data, "storage_free_gib": max(0, data["storage_limit_gib"] - data["storage_used_gib"])}
 
 
 @app.get("/status/{service_id}", response_model=StatusOutput)

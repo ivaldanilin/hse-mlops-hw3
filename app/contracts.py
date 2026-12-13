@@ -23,6 +23,7 @@ class TicketInput(StrictModel):
 
 
 class AccountOutput(StrictModel):
+    source: Literal["account_api"] = "account_api"
     history_available: Literal[False] = False
     tenant_id: str
     name: str
@@ -30,9 +31,11 @@ class AccountOutput(StrictModel):
     region: Literal["eu", "us"]
     storage_used_gib: int = Field(ge=0)
     storage_limit_gib: int = Field(gt=0)
+    storage_free_gib: int = Field(ge=0)
 
 
 class StatusOutput(StrictModel):
+    source: Literal["status_api"] = "status_api"
     history_available: Literal[False] = False
     service_id: Service
     region: Literal["eu", "us"]
@@ -42,6 +45,7 @@ class StatusOutput(StrictModel):
 
 
 class TicketOutput(TicketInput):
+    source: Literal["ticket_api"] = "ticket_api"
     history_available: Literal[False] = False
     ticket_id: str
     user_id: str
@@ -115,7 +119,7 @@ TOOL_RESULTS = {"search_knowledge": SearchOutput, "get_account": AccountOutput,
 
 TOOLS = {
     "search_knowledge": (SearchInput, "Найти действующие доступные документы NimbusDesk."),
-    "get_account": (EmptyInput, "Получить текущий тариф, регион и квоту своей организации."),
+    "get_account": (EmptyInput, "Получить текущий тариф, регион, квоту и свободное место своей организации."),
     "get_service_status": (StatusInput, "Получить текущее состояние сервиса в регионе своей организации."),
     "get_ticket": (TicketLookup, "Прочитать текущий снимок обращения по известному идентификатору; история изменений недоступна."),
     "propose_ticket": (TicketInput, "Подготовить или заменить черновик обращения; отправка требует отдельного подтверждения."),

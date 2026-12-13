@@ -17,6 +17,11 @@ async def test_authentication_and_conversation_owner(client, users):
 
 async def test_real_domain_authorization(users):
     async with httpx.AsyncClient(base_url="http://domain:8081") as client:
+        for name, free_gib in (("alice", 20), ("boris", 3800)):
+            response = await client.get("/account", headers=headers(users[name]))
+            assert response.status_code == 200
+            assert response.json()["storage_free_gib"] == free_gib
+            assert response.json()["source"] == "account_api"
         for name, ticket_id, expected in (("alice", "T100", 200), ("alice", "T101", 404),
                                           ("alice", "T200", 404), ("olga", "T101", 200), ("olga", "T200", 404)):
             response = await client.get("/tickets/" + ticket_id, headers=headers(users[name]))

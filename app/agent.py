@@ -133,6 +133,10 @@ async def answer(user, row, recorder):
                        "Обращение не отправлено. Для отправки требуется отдельная команда подтверждения в клиенте.")
                 return
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": json.dumps(output, ensure_ascii=False)})
+            if name == "get_service_status" and "service_id" in output:
+                incident = f" Инцидент: {output['incident_id']}." if output["incident_id"] else ""
+                yield (f"Сервис {output['service_id']}, регион {output['region']}: {output['status']}."
+                       f"{incident} [{output['source']}]\n\n")
     else:
         raise LimitReached("agent_steps")
     messages[0]["content"] = (ROOT / "config" / f"{config['answer_prompt']}.txt").read_text()
