@@ -93,11 +93,13 @@ class LLM:
                 with rec.span("llm.plan", model=cfg["model"], messages=messages, tools=tools,
                               input_token_estimate=count, max_tokens=cfg["planner_tokens"], attempt=attempt,
                               temperature=cfg["temperature"], seed=cfg["seed"], prompt_version=cfg["prompt"]):
+                    accounted = False
                     try:
                         response = await client.post(self.base_url + "/chat/completions", headers=self.headers, json=body)
                         response.raise_for_status()
                         result = response.json()
                         self.account(result.get("usage"), cfg["planner_tokens"])
+                        accounted = result.get("usage") is not None
                         choice = result["choices"][0]
                         if choice.get("finish_reason") == "length":
                             raise LimitReached("planner_output_tokens")
@@ -114,6 +116,9 @@ class LLM:
                         rec.event("llm.retry", error=type(error).__name__, delay=delay,
                                   http_status=error.response.status_code if isinstance(error, httpx.HTTPStatusError) else None)
                         await asyncio.sleep(delay)
+                    finally:
+                        if not accounted:
+                            rec.metrics["usage_complete"] = False
 
     async def stream(self, messages):
         cfg, rec = self.config, self.recorder
@@ -126,6 +131,7 @@ class LLM:
                 with rec.span("llm.answer", model=cfg["model"], messages=messages, input_token_estimate=count,
                               max_tokens=cfg["answer_tokens"], attempt=attempt,
                               temperature=cfg["temperature"], seed=cfg["seed"], prompt_version=cfg["prompt"]):
+                    accounted = False
                     try:
                         async with client.stream("POST", self.base_url + "/chat/completions", headers=self.headers, json=body) as response:
                             response.raise_for_status()
@@ -146,6 +152,7 @@ class LLM:
                                         emitted = True
                                         yield text
                         self.account(usage, cfg["answer_tokens"])
+                        accounted = usage is not None
                         rec.event("llm.answer.result", ttft_seconds=first_text, finish_reason=finish)
                         if finish == "length":
                             raise LimitReached("answer_output_tokens")
@@ -162,3 +169,6 @@ class LLM:
                         rec.event("llm.retry", error=type(error).__name__, delay=delay,
                                   http_status=error.response.status_code if isinstance(error, httpx.HTTPStatusError) else None)
                         await asyncio.sleep(delay)
+                    finally:
+                        if not accounted:
+                            rec.metrics["usage_complete"] = False

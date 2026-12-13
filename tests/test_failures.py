@@ -30,13 +30,14 @@ async def test_provider_retries_before_stream(monkeypatch, status):
     assert record.metrics["retries"] == 1 and record.metrics["llm_calls"] == 2
 
 
-async def test_stream_failure_does_not_regenerate(monkeypatch):
+@pytest.mark.parametrize("error_type", [httpx.ReadError, asyncio.CancelledError])
+async def test_stream_failure_does_not_regenerate(monkeypatch, error_type):
     original_client = httpx.AsyncClient
     calls = []
     class BrokenStream(httpx.AsyncByteStream):
         async def __aiter__(self):
             yield b'data: {"choices":[{"delta":{"content":"First"}}]}\n\n'
-            raise httpx.ReadError("Injected interruption")
+            raise error_type("Injected interruption")
     def respond(request):
         calls.append(request)
         return httpx.Response(200, stream=BrokenStream())
@@ -44,10 +45,11 @@ async def test_stream_failure_does_not_regenerate(monkeypatch):
     monkeypatch.setattr(llm, "token_count", lambda *args: 10)
     record = Recorder(uuid.uuid4())
     parts = []
-    with pytest.raises(httpx.ReadError):
+    with pytest.raises(error_type):
         async for part in llm.LLM(configuration("baseline"), record).stream([{"role": "user", "content": "Hello"}]):
             parts.append(part)
     assert parts == ["First"] and len(calls) == 1 and record.metrics["retries"] == 0
+    assert record.metrics["usage_complete"] is False
 
 
 async def test_budgets_reject_before_provider(monkeypatch):

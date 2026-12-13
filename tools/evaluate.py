@@ -192,12 +192,14 @@ def judge(run, config, client):
     url = client.env["LLM_BASE_URL"].replace("host.docker.internal", "127.0.0.1").rstrip("/") + "/chat/completions"
     request = urllib.request.Request(url, data=json.dumps(payload).encode(), headers={
         "Content-Type": "application/json", "Authorization": "Bearer " + client.env.get("LLM_API_KEY", "EMPTY")})
+    started = time.perf_counter()
     with urllib.request.urlopen(request, timeout=120) as response:
         raw = json.load(response)
     grade = json.loads(raw["choices"][0]["message"]["content"])
     if not 0 <= grade["claims_supported"] <= grade["claims_total"]:
         raise ValueError("Invalid judge claim counts")
-    return {"grade": grade, "usage": raw.get("usage"), "model": config["model"], "revision": config["model_revision"],
+    return {"grade": grade, "usage": raw.get("usage"), "seconds": time.perf_counter() - started,
+            "model": config["model"], "revision": config["model_revision"],
             "prompt_hash": hashlib.sha256(prompt.encode()).hexdigest(), "temperature": 0, "seed": 42}
 
 
