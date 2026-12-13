@@ -123,6 +123,15 @@ async def answer(user, row, recorder):
                             raise
                         output = {"error": "Unavailable or unauthorized resource", "status": error.response.status_code}
                     recorder.event("tool.result", tool=name, args=args, result=output)
+            if name == "propose_ticket" and "proposal_id" in output:
+                payload = output["payload"]
+                yield (f"Подготовлен черновик обращения {output['proposal_id']}.\n"
+                       f"Сервис: {payload['service_id']}\n"
+                       f"Тема: {payload['subject']}\n"
+                       f"Описание: {payload['description']}\n"
+                       f"Приоритет: {payload['priority']}\n"
+                       "Обращение не отправлено. Для отправки требуется отдельная команда подтверждения в клиенте.")
+                return
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": json.dumps(output, ensure_ascii=False)})
     else:
         raise LimitReached("agent_steps")

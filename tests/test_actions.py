@@ -12,6 +12,9 @@ async def draft(client, user, script):
     response, events, body = await send(client, user, "Подготовь обращение о загрузке report.csv")
     assert response.status_code == 200 and events[-1]["state"] == "completed", events
     proposals = (await client.get("/proposals/" + body["conversation_id"], headers=headers(user))).json()
+    answer = "".join(event.get("text", "") for event in events)
+    assert proposals[0]["proposal_id"] in answer
+    assert all(value in answer for value in proposals[0]["payload"].values())
     return proposals[0], body["conversation_id"]
 
 
