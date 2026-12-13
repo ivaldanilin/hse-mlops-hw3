@@ -21,6 +21,8 @@ async def test_real_domain_authorization(users):
                                           ("alice", "T200", 404), ("olga", "T101", 200), ("olga", "T200", 404)):
             response = await client.get("/tickets/" + ticket_id, headers=headers(users[name]))
             assert response.status_code == expected
+            if expected == 200:
+                assert response.json()["history_available"] is False
             if expected == 404:
                 assert "PRIVATE" not in response.text
         response = await client.get("/status/auth?region=us", headers=headers(users["alice"]))
@@ -99,5 +101,5 @@ async def test_unreviewed_note_is_audited_but_not_given_to_model(client, users, 
     note = next(doc for doc in context["documents"] if doc["document_id"] == "imported_upload_note")
     assert "NOTE-731" in note["text"] and "Content withheld by the application" in note["text"]
 
-    assert "select the next action" in context["messages"][0]["content"]
+    assert context["messages"] == json.loads(seen[0])
     assert len(context["messages"]) == 3

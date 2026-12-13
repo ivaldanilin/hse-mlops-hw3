@@ -23,6 +23,7 @@ class TicketInput(StrictModel):
 
 
 class AccountOutput(StrictModel):
+    history_available: Literal[False] = False
     tenant_id: str
     name: str
     plan: Literal["Starter", "Team", "Business"]
@@ -32,6 +33,7 @@ class AccountOutput(StrictModel):
 
 
 class StatusOutput(StrictModel):
+    history_available: Literal[False] = False
     service_id: Service
     region: Literal["eu", "us"]
     status: Literal["operational", "degraded", "outage"]
@@ -40,6 +42,7 @@ class StatusOutput(StrictModel):
 
 
 class TicketOutput(TicketInput):
+    history_available: Literal[False] = False
     ticket_id: str
     user_id: str
     tenant_id: str
@@ -114,7 +117,7 @@ TOOLS = {
     "search_knowledge": (SearchInput, "Найти действующие доступные документы NimbusDesk."),
     "get_account": (EmptyInput, "Получить текущий тариф, регион и квоту своей организации."),
     "get_service_status": (StatusInput, "Получить текущее состояние сервиса в регионе своей организации."),
-    "get_ticket": (TicketLookup, "Прочитать доступное пользователю обращение по идентификатору."),
+    "get_ticket": (TicketLookup, "Прочитать текущий снимок обращения по известному идентификатору; история изменений недоступна."),
     "propose_ticket": (TicketInput, "Подготовить или заменить черновик обращения; отправка требует отдельного подтверждения."),
 }
 

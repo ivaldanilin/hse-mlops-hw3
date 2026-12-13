@@ -65,13 +65,19 @@ async def answer(user, row, recorder):
         recorder.event("retrieval.result", query=row["text"], documents=documents)
     documents = reviewed_documents(documents, recorder)
     messages = await asyncio.to_thread(context_messages, config, user, row["text"], documents, memories, history, recorder)
+    known_text = "\n".join([row["text"]] + [message["content"] for message in history])
+    ticket_ids = sorted(set(re.findall(r"\bT[0-9A-Fa-f-]{1,40}\b", known_text)))
     model = LLM(config, recorder)
     called = set()
     for _ in range(config["max_steps"]):
         account_seen = ("get_account", "{}") in called
         available = [tool for tool in tool_schemas()
                      if not (tool["function"]["name"] == "get_account" and account_seen)
-                     and not (tool["function"]["name"] == "get_service_status" and not account_seen)]
+                     and not (tool["function"]["name"] == "get_service_status" and not account_seen)
+                     and not (tool["function"]["name"] == "get_ticket" and not ticket_ids)]
+        for tool in available:
+            if tool["function"]["name"] == "get_ticket":
+                tool["function"]["parameters"]["properties"]["ticket_id"]["enum"] = ticket_ids
         result = await model.plan(messages, available)
         calls = result.get("tool_calls") or []
         if not calls:
@@ -87,6 +93,8 @@ async def answer(user, row, recorder):
                     raise ValueError("Account region is required before status lookup")
                 schema, _ = TOOLS[name]
                 args = schema.model_validate_json(call["function"]["arguments"]).model_dump(mode="json")
+                if name == "get_ticket" and args["ticket_id"] not in ticket_ids:
+                    raise ValueError("Ticket identifier is not present in the dialogue")
             except (KeyError, ValidationError, ValueError):
                 output = {"error": "Unknown or unavailable tool, or invalid arguments. Follow the declared schemas and prerequisites."}
                 recorder.event("tool.invalid", tool=name)

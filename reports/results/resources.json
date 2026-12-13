@@ -19,7 +19,7 @@
     "source": "Vast.ai instance API: dph_base and dph_total",
     "scope": "GPU instance and allocated storage; network traffic and local computer costs excluded"
   },
-  "measured_at": "2026-12-13T10:17:10.675521+00:00",
+  "measured_at": "2026-12-13T10:53:51.386323+00:00",
   "application_host": {
     "cpu": "Apple M4",
     "memory_bytes": 17179869184,
@@ -27,22 +27,21 @@
     "compose": "5.1.4"
   },
   "model": {
-    "id": "Qwen/Qwen3-14B-FP8",
-    "revision": "9a283b4a5efbc09ce247e0ae5b02b744739e525a",
-    "dtype": "bfloat16",
+    "id": "Qwen/Qwen2.5-32B-Instruct-AWQ",
+    "revision": "5c7cb76a268fc6cfbb9c4777eb24ba6e27f9ee6c",
+    "dtype": "float16",
     "quantization": {
-      "activation_scheme": "dynamic",
-      "fmt": "e4m3",
-      "quant_method": "fp8",
-      "weight_block_size": [
-        128,
-        128
-      ]
+      "bits": 4,
+      "group_size": 128,
+      "modules_to_not_convert": null,
+      "quant_method": "awq",
+      "version": "gemm",
+      "zero_point": true
     },
-    "server_context": 16384,
+    "server_context": 8192,
     "server_parallel_sequences": 8,
-    "gpu_memory_utilization": 0.9,
-    "loaded_weights_gib": 15.3341,
+    "gpu_memory_utilization": 0.95,
+    "loaded_weights_gib": 18.1425,
     "generation_defaults": {
       "bos_token_id": 151643,
       "do_sample": true,
@@ -51,16 +50,17 @@
         151643
       ],
       "pad_token_id": 151643,
-      "temperature": 0.6,
+      "repetition_penalty": 1.05,
+      "temperature": 0.7,
       "top_k": 20,
-      "top_p": 0.95,
-      "transformers_version": "4.51.0"
+      "top_p": 0.8,
+      "transformers_version": "4.41.1"
     },
     "request_overrides": {
       "temperature": 0,
       "seed": 42,
       "enable_thinking": false
     },
-    "startup_file": "reports/results/startup-14b.json"
+    "startup_file": "reports/results/startup-32b.json"
   }
 }

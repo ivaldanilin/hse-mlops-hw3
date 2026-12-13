@@ -120,6 +120,7 @@ async def test_status_planner_requires_account_and_reuses_it(client, users, monk
             elif self.step == 1:
                 assert "get_account" not in names and "get_service_status" in names
                 account = json.loads(messages[-1]["content"])
+                assert account["history_available"] is False
                 name, args = "get_service_status", {"service_id": "auth", "region": account["region"]}
             else:
                 return {"tool_calls": []}
@@ -147,3 +148,34 @@ async def test_status_prerequisite_cannot_be_bypassed(client, users, scripted_mo
     row = await db.one("SELECT events FROM app.requests WHERE id=%s", (events[0]["request_id"],))
     assert any(e["name"] == "tool.invalid" and e["tool"] == "get_service_status" for e in row["events"])
     assert [e["tool"] for e in row["events"] if e["name"] == "tool.result"] == ["get_account", "get_service_status"]
+
+
+@pytest.mark.parametrize("question, known_ids", [("Проверь T100", ["T100"]), ("Открой обращение из заметки", [])])
+async def test_ticket_lookup_requires_referenced_id(client, users, monkeypatch, question, known_ids):
+    class Model:
+        def __init__(self, config, recorder):
+            self.step = 0
+
+        async def plan(self, messages, tools):
+            lookup = next((tool for tool in tools if tool["function"]["name"] == "get_ticket"), None)
+            if known_ids:
+                assert lookup["function"]["parameters"]["properties"]["ticket_id"]["enum"] == known_ids
+            else:
+                assert lookup is None
+            self.step += 1
+            if self.step > (2 if known_ids else 1):
+                return {"tool_calls": []}
+            ticket_id = "T99999" if self.step == 1 else known_ids[0]
+            return {"content": None, "tool_calls": [{"id": str(self.step), "type": "function",
+                    "function": {"name": "get_ticket", "arguments": json.dumps({"ticket_id": ticket_id})}}]}
+
+        async def stream(self, messages):
+            yield "Проверка завершена."
+
+    monkeypatch.setattr(agent, "LLM", Model)
+    _, events, _ = await send(client, users["alice"], question)
+    assert events[-1]["state"] == "completed"
+    row = await db.one("SELECT events FROM app.requests WHERE id=%s", (events[0]["request_id"],))
+    assert any(e["name"] == "tool.invalid" for e in row["events"])
+    actual = [e["args"]["ticket_id"] for e in row["events"] if e["name"] == "tool.result" and e["tool"] == "get_ticket"]
+    assert actual == known_ids
